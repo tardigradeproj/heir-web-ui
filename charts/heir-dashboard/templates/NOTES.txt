@@ -1,0 +1,19 @@
+Headlamp is being deployed with the heir-web-ui plugin.
+
+1. Confirm the plugin loaded by checking the init container's logs:
+
+   kubectl get pods -n {{ .Release.Namespace }} -l app.kubernetes.io/instance={{ .Release.Name }}
+   kubectl logs -n {{ .Release.Namespace }} <headlamp-pod> -c install-heir-web-ui-plugin
+
+2. Get the Headlamp URL/port-forward instructions:
+
+   helm get notes {{ .Release.Name }}-headlamp -n {{ .Release.Namespace }}
+
+   (or see the `headlamp` subchart's own NOTES, printed above this chart's name in some Helm
+   versions - it depends on `service`/`ingress` values under `headlamp:` in your values file.)
+
+3. Once open, the "HEIR" entry should appear in the sidebar.
+
+If the plugin isn't showing up, the most common cause is the init container's image
+(`headlamp.initContainers[0].image`) not being reachable from the cluster - see this chart's
+README.md for how to build and push it.

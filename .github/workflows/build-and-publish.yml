@@ -1,0 +1,102 @@
+name: Build and publish
+
+# Builds run for every push/PR; the image is only pushed to GHCR for main and version tags
+# (never for a PR, including ones from forks, which don't have package-write access anyway).
+on:
+  push:
+    branches: ['**']
+    tags: ['v*.*.*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Typecheck, lint, test, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+      - run: npm run tsc
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  publish:
+    name: Build and push plugin image
+    needs: verify
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Image name/tag convention matches charts/heir-dashboard/values.yaml and README.md -
+      # keep those in sync if this changes.
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/tardigradeproj/heir-web-ui-plugin
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=sha,prefix=,format=short
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  publish-chart:
+    name: Package and push Helm chart
+    needs: verify
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+
+      # The headlamp dependency gets bundled into the packaged .tgz below, so installing the
+      # published chart never requires the installer to add this repo themselves.
+      - run: helm repo add headlamp https://kubernetes-sigs.github.io/headlamp/
+      - run: helm dependency build charts/heir-dashboard
+      - run: helm package charts/heir-dashboard --destination .
+
+      - run: helm registry login ghcr.io --username ${{ github.actor }} --password-stdin <<< "${{ secrets.GITHUB_TOKEN }}"
+
+      # Chart OCI tags come from Chart.yaml's own `version` field - bump it to publish a new one.
+      - run: helm push heir-dashboard-*.tgz oci://ghcr.io/tardigradeproj/charts
