@@ -24,13 +24,12 @@ more.
 - A sidebar entry ("HEIR") and list/create/edit/detail views for the `controlplane.heir`
   `Runtime` CRD, including a form editor and a YAML editor kept in sync, delete, and kubeconfig
   download.
+- Worker registration (`WorkerJoinToken`), add-on status (`HelmChart`), node count, and the
+  tenant cluster's real Kubernetes version, all read directly from each Runtime's own tenant
+  cluster once Headlamp's Cluster Inventory has discovered it (this plugin keeps a
+  `ClusterProfile` per Runtime in sync for exactly that).
 - Everything reads/writes against whichever management cluster Headlamp is already pointed at -
-  this plugin adds no new backend, service, or deployment of its own.
-
-Out of scope (for now): anything that requires reaching a tenant cluster directly (worker
-registration/join tokens, live add-on status, node count/Kubernetes version) - those would need
-either Headlamp's own dynamic-cluster support or a separate proxy, neither of which this plugin
-provides.
+  this plugin adds no backend, service, or deployment beyond that `ClusterProfile` sync.
 
 ## Development
 
@@ -58,3 +57,11 @@ folder; in-cluster: wherever the Headlamp deployment mounts plugins from) as
 `<pluginsDir>/heir-web-ui/`, containing `main.js` and `package.json`. Headlamp picks up plugins
 from that directory on load - see Headlamp's own docs for exactly where that directory lives for
 your install: https://headlamp.dev/docs/latest/development/plugins/.
+
+## CI
+
+`.github/workflows/build-and-publish.yml` runs `tsc`/`lint`/`test`/`build` on every push and
+pull request, and additionally builds and pushes the plugin image (the same one `Dockerfile`
+produces, see `charts/heir-headlamp/README.md`) to `ghcr.io/tardigradeproj/heir-web-ui-plugin`
+on pushes to `main` (tag `latest`) and on `v*.*.*` tags (tag `<version>`) - never for a pull
+request, including ones from forks.
