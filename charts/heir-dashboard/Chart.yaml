@@ -1,5 +1,5 @@
 apiVersion: v2
-name: heir-headlamp
+name: heir-dashboard
 description: Headlamp, provisioned with the heir-web-ui plugin pre-installed.
 type: application
 version: 0.1.0

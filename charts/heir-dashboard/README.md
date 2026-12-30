@@ -1,4 +1,4 @@
-# heir-headlamp
+# heir-dashboard
 
 A Helm chart that deploys [Headlamp](https://headlamp.dev) (via the official
 `kubernetes-sigs/headlamp` chart as a dependency, unforked) with the heir-web-ui plugin
