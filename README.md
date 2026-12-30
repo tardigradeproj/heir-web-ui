@@ -17,52 +17,23 @@ heir's management cluster already exposes everything a UI needs as Kubernetes CR
 
 ## Installing
 
-You don't need this repo for this - CI publishes the built plugin as a container image to
-`ghcr.io/tardigradeproj/heir-web-ui-plugin` (see CI below), and it works against any existing
-Headlamp install.
+You don't need this repo for this - CI publishes both the plugin image and this project's own
+Helm chart to GHCR (see CI below), and they work against any Kubernetes cluster.
 
 ### In-cluster (Helm)
 
-Point the official `kubernetes-sigs/headlamp` chart at the published image with an initContainer
-that copies it into Headlamp's plugins directory - the chart's own `pluginsManager` only
-installs plugins published to ArtifactHub, so this generic extension point is what's used
-instead:
+Install `heir-dashboard`, this repo's own chart, directly - it's pre-configured with the
+published plugin image and bundles the official `kubernetes-sigs/headlamp` chart as a
+dependency, so a default install needs nothing else added:
 
 ```sh
-helm repo add headlamp https://kubernetes-sigs.github.io/headlamp/
-helm repo update
+helm install my-heir oci://ghcr.io/tardigradeproj/charts/heir-dashboard --version 0.1.0
 ```
 
-```yaml
-# my-values.yaml
-headlamp:
-  config:
-    pluginsDir: /headlamp/plugins
-  volumes:
-    - name: heir-web-ui-plugin
-      emptyDir: {}
-  volumeMounts:
-    - name: heir-web-ui-plugin
-      mountPath: /headlamp/plugins
-  initContainers:
-    - name: install-heir-web-ui-plugin
-      image: ghcr.io/tardigradeproj/heir-web-ui-plugin:latest
-      imagePullPolicy: IfNotPresent
-      command: ["/bin/sh", "-c"]
-      args: ["cp -r /plugins/. /headlamp/plugins/"]
-      volumeMounts:
-        - name: heir-web-ui-plugin
-          mountPath: /headlamp/plugins
-  # any other headlamp chart values - ingress, OIDC, resources, ... - go here too, see
-  # https://github.com/kubernetes-sigs/headlamp/tree/main/charts/headlamp
-```
-
-```sh
-helm install my-heir headlamp/headlamp -f my-values.yaml
-```
-
-(`charts/heir-dashboard` in this repo wraps exactly this up into one chart, if you do have the
-repo cloned - see Development below.)
+See `charts/heir-dashboard/README.md` for overriding the plugin image/tag. Everything else about
+Headlamp itself (ingress, OIDC, resources, service type, ...) is configured under `headlamp:` in
+a values file passed via `-f` - see the subchart's own values:
+https://github.com/kubernetes-sigs/headlamp/tree/main/charts/headlamp.
 
 ### Desktop Headlamp
 
@@ -105,11 +76,10 @@ Extract that tarball into Headlamp's plugins directory (desktop: Headlamp's conf
 folder; in-cluster: wherever the Headlamp deployment mounts plugins from) as
 `<pluginsDir>/heir-web-ui/`, containing `main.js` and `package.json`.
 
-### Installing via the chart in this repo
+### Installing the chart from source
 
-`charts/heir-dashboard` wraps the official `kubernetes-sigs/headlamp` chart with an initContainer
-that copies this plugin in, so `helm install` alone gets you a running Headlamp with the "HEIR"
-sidebar entry already there - the in-cluster Helm steps above, pre-built into one chart:
+Same `heir-dashboard` chart as "Installing" above, built and installed from this repo instead of
+pulled from GHCR - useful for testing a chart change before it's published:
 
 ```sh
 cd charts/heir-dashboard
@@ -118,17 +88,21 @@ helm dependency update .   # fetches the headlamp subchart; Chart.lock pins the 
 helm install my-heir .
 ```
 
-That pulls the same published image as "Installing" above (the chart's default - see CI below).
-To point at a different image instead (a local build loaded into `kind`, a different tag, ...),
-see "Build and push the plugin image" and "Install" in `charts/heir-dashboard/README.md`:
-overriding it needs the whole `initContainers` entry, not just
+To point at a different plugin image than the chart's default (a local build loaded into
+`kind`, a different tag, ...), see "Build and push the plugin image" and "Install" in
+`charts/heir-dashboard/README.md`: overriding it needs the whole `initContainers` entry, not just
 `--set headlamp.initContainers[0].image=...`, since Helm's `--set` replaces a list wholesale
 rather than merging into one element of it.
 
 ## CI
 
 `.github/workflows/build-and-publish.yml` runs `tsc`/`lint`/`test`/`build` on every push and
-pull request, and additionally builds and pushes the plugin image (the same one `Dockerfile`
-produces, see `charts/heir-dashboard/README.md`) to `ghcr.io/tardigradeproj/heir-web-ui-plugin`
-on pushes to `main` (tag `latest`) and on `v*.*.*` tags (tag `<version>`) - never for a pull
-request, including ones from forks.
+pull request, and additionally - on pushes to `main` and on `v*.*.*` tags, never for a pull
+request - publishes two artifacts to GHCR:
+
+- the plugin image (the same one `Dockerfile` produces) to
+  `ghcr.io/tardigradeproj/heir-web-ui-plugin`, tagged `latest` on `main` and `<version>` on a
+  version tag;
+- the `heir-dashboard` chart (with the `headlamp` dependency already bundled in) to
+  `oci://ghcr.io/tardigradeproj/charts/heir-dashboard`, tagged from `Chart.yaml`'s own `version`
+  field - bump that to publish a new chart version.
