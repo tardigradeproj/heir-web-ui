@@ -15,22 +15,6 @@ heir's management cluster already exposes everything a UI needs as Kubernetes CR
   `registerDetailsViewSection`, `registerResourceTableColumnsProcessor`, `registerAppLogo`, ...)
   for everything this project needs to add.
 
-So instead of building a new dashboard, this repo is a Headlamp plugin: it can be built and
-dropped into any existing Headlamp install (desktop or in-cluster) to add heir support, nothing
-more.
-
-## Scope
-
-- A sidebar entry ("HEIR") and list/create/edit/detail views for the `controlplane.heir`
-  `Runtime` CRD, including a form editor and a YAML editor kept in sync, delete, and kubeconfig
-  download.
-- Worker registration (`WorkerJoinToken`), add-on status (`HelmChart`), node count, and the
-  tenant cluster's real Kubernetes version, all read directly from each Runtime's own tenant
-  cluster once Headlamp's Cluster Inventory has discovered it (this plugin keeps a
-  `ClusterProfile` per Runtime in sync for exactly that).
-- Everything reads/writes against whichever management cluster Headlamp is already pointed at -
-  this plugin adds no backend, service, or deployment beyond that `ClusterProfile` sync.
-
 ## Development
 
 ```sh
@@ -57,6 +41,26 @@ folder; in-cluster: wherever the Headlamp deployment mounts plugins from) as
 `<pluginsDir>/heir-web-ui/`, containing `main.js` and `package.json`. Headlamp picks up plugins
 from that directory on load - see Headlamp's own docs for exactly where that directory lives for
 your install: https://headlamp.dev/docs/latest/development/plugins/.
+
+## Installing in-cluster via Helm
+
+`charts/heir-headlamp` wraps the official `kubernetes-sigs/headlamp` chart with an initContainer
+that copies this plugin in, so `helm install` alone gets you a running Headlamp with the "HEIR"
+sidebar entry already there - no manual plugin-directory copying needed.
+
+```sh
+cd charts/heir-headlamp
+helm repo add headlamp https://kubernetes-sigs.github.io/headlamp/
+helm dependency update .   # fetches the headlamp subchart; Chart.lock pins the version
+helm install my-heir .
+```
+
+That pulls the plugin image CI publishes to `ghcr.io/tardigradeproj/heir-web-ui-plugin` (the
+chart's default - see CI below). To point at a different image instead (a local build loaded
+into `kind`, `:latest`, ...), see "Build and push the plugin image" and "Install" in
+`charts/heir-headlamp/README.md`: overriding it needs the whole `initContainers` entry, not just
+`--set headlamp.initContainers[0].image=...`, since Helm's `--set` replaces a list wholesale
+rather than merging into one element of it.
 
 ## CI
 
