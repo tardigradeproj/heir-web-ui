@@ -1,0 +1,39 @@
+# Values here are passed straight through to the `headlamp` subchart (the dependency declared
+# in Chart.yaml) under the `headlamp:` key - see
+# https://github.com/kubernetes-sigs/headlamp/tree/main/charts/headlamp for the full set of
+# values it accepts. Only the keys needed to get the heir-web-ui plugin loaded are set here;
+# everything else (ingress, OIDC, resources, ...) uses the subchart's own defaults unless you
+# override it under `headlamp:` in your own values file.
+headlamp:
+  config:
+    # Directory Headlamp loads UI plugins from. The initContainer below populates it.
+    pluginsDir: /headlamp/plugins
+
+  # A plain emptyDir shared between the initContainer (which writes the plugin into it) and the
+  # main Headlamp container (which reads plugins from it, via config.pluginsDir below).
+  volumes:
+    - name: heir-web-ui-plugin
+      emptyDir: {}
+
+  volumeMounts:
+    - name: heir-web-ui-plugin
+      mountPath: /headlamp/plugins
+
+  # The `headlamp` chart itself only ever installs plugins published to ArtifactHub
+  # (pluginsManager runs `pluginctl install`, which requires an artifacthub.io URL) - not an
+  # option for a plugin that isn't published there. This initContainer is the chart's own
+  # documented generic extension point instead: it just copies a pre-built plugin out of an
+  # image into the shared volume above, which Headlamp then serves from `config.pluginsDir`.
+  #
+  # Build/push that image first - see this chart's README.md - and override `image` below to
+  # point at it if you're not using the default repository/tag.
+  initContainers:
+    - name: install-heir-web-ui-plugin
+      image: "ghcr.io/tardigradeproj/heir-web-ui-plugin:0.1.0"
+      imagePullPolicy: IfNotPresent
+      command: ["/bin/sh", "-c"]
+      args:
+        - cp -r /plugins/. /headlamp/plugins/
+      volumeMounts:
+        - name: heir-web-ui-plugin
+          mountPath: /headlamp/plugins

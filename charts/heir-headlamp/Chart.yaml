@@ -1,0 +1,10 @@
+apiVersion: v2
+name: heir-headlamp
+description: Headlamp, provisioned with the heir-web-ui plugin pre-installed.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+dependencies:
+  - name: headlamp
+    version: "0.46.0"
+    repository: "https://kubernetes-sigs.github.io/headlamp/"
