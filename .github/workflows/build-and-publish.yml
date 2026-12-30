@@ -74,3 +74,29 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  publish-chart:
+    name: Package and push Helm chart
+    needs: verify
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+
+      # The headlamp dependency gets bundled into the packaged .tgz below, so installing the
+      # published chart never requires the installer to add this repo themselves.
+      - run: helm repo add headlamp https://kubernetes-sigs.github.io/headlamp/
+      - run: helm dependency build charts/heir-dashboard
+      - run: helm package charts/heir-dashboard --destination .
+
+      - run: helm registry login ghcr.io --username ${{ github.actor }} --password-stdin <<< "${{ secrets.GITHUB_TOKEN }}"
+
+      # Chart OCI tags come from Chart.yaml's own `version` field - bump it to publish a new one.
+      - run: helm push heir-dashboard-*.tgz oci://ghcr.io/tardigradeproj/charts
